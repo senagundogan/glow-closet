@@ -1,13 +1,18 @@
 // ==========================================
-// 0. GEMINI API AYARLARI
+// 0. GEMINI API AYARLARI (GÜVENLİ SÜRÜM)
 // ==========================================
-const GEMINI_API_KEY = "AQ.Ab8RN6K3PhHblEjJzheQWh0sOr1N_Vf-HLsBdMFYP7XaCKnlqw";
+let GEMINI_API_KEY = localStorage.getItem("geminiApiKey") || "";
 const GEMINI_URL =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent";
 
 // ==========================================
 // 1. HTML ELEMENTLERİNİ YAKALAMA (DOM)
 // ==========================================
+const toggleApiBtn = document.getElementById("toggle-api-btn");
+const apiKeyBox = document.getElementById("api-key-box");
+const apiKeyInput = document.getElementById("api-key-input");
+const saveApiBtn = document.getElementById("save-api-btn");
+
 const cityForm = document.getElementById("city-form");
 const cityInput = document.getElementById("city-input");
 const locationNameEl = document.getElementById("location-name");
@@ -48,11 +53,18 @@ const CATEGORY_LABELS = {
 let latestWeather = null;
 let selectedOccasion = "Okul / İş";
 let previousSelectedIds = [];
-let currentDisplayedOutfit = []; // Ekranda o an gösterilen kombinin parçalarını tutar
+let currentDisplayedOutfit = [];
+let pendingCompressedImage = null;
 
-// Kayıtlı gardırop ve favori kombinleri tarayıcı hafızasından yükle:
 let wardrobe = JSON.parse(localStorage.getItem("myPinkWardrobe")) || [];
 let favoriteOutfits = JSON.parse(localStorage.getItem("myPinkFavorites")) || [];
+
+// Kayıtlı API anahtarı yoksa giriş kutusunu otomatik aç:
+if (!GEMINI_API_KEY) {
+  apiKeyBox.hidden = false;
+} else {
+  toggleApiBtn.textContent = "🔑 API Kayıtlı ✅";
+}
 
 // ==========================================
 // 3. FOTOĞRAF KÜÇÜLTME FONKSİYONU (CANVAS)
@@ -89,7 +101,64 @@ function compressImage(file) {
 }
 
 // ==========================================
-// 4. GARDIROBU KAYDETME VE EKRANA ÇİZME
+// 4. VISION AI İLE FOTOĞRAFTAN KIYAFET TANIMA
+// ==========================================
+async function analyzeClothingPhoto(base64DataUrl) {
+  if (!GEMINI_API_KEY) {
+    throw new Error("API anahtarı girilmemiş");
+  }
+
+  const base64Data = base64DataUrl.split(",")[1];
+  const prompt = `
+    Bu fotoğraftaki ana kıyafeti veya ayakkabıyı incele.
+    Kısa, tatlı ve anlaşılır bir Türkçe isim ver (örnek: "Pembe Triko Kazak", "Açık Mavi Mom Jean", "Beyaz Spor Ayakkabı", "Bej Trençkot")
+    ve kategorisini şu 4 seçenekten biri olarak belirle: "ust", "disGiyim", "alt", "ayakkabi".
+
+    Cevabı SADECE şu JSON formatında ver:
+    {
+      "name": "Kıyafet adı",
+      "category": "ust"
+    }
+  `;
+
+  const response = await fetch(GEMINI_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": GEMINI_API_KEY
+    },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            {
+              inlineData: {
+                mimeType: "image/jpeg",
+                data: base64Data
+              }
+            }
+          ]
+        }
+      ],
+      generationConfig: {
+        responseMimeType: "application/json"
+      }
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Vision API Hatası: ${response.status}`);
+  }
+
+  const data = await response.json();
+  const rawText = data.candidates[0].content.parts[0].text;
+  const cleanJson = rawText.replace(/```json|```/g, "").trim();
+  return JSON.parse(cleanJson);
+}
+
+// ==========================================
+// 5. GARDIROBU KAYDETME VE EKRANA ÇİZME
 // ==========================================
 function saveAndRenderWardrobe() {
   localStorage.setItem("myPinkWardrobe", JSON.stringify(wardrobe));
@@ -115,15 +184,12 @@ function deleteWardrobeItem(id) {
 }
 
 // ==========================================
-// 5. FAVORİ KOMBİNLERİ KAYDETME VE ÇİZME
+// 6. FAVORİ KOMBİNLERİ KAYDETME VE ÇİZME
 // ==========================================
 function saveAndRenderFavorites() {
   localStorage.setItem("myPinkFavorites", JSON.stringify(favoriteOutfits));
-
-  // Hiç favori kombin yoksa kartı gizle (hidden = true), varsa göster (hidden = false):
   favoritesSection.hidden = favoriteOutfits.length === 0;
 
-  // Dışarıdaki .map() her bir favori kombini çizer:
   favoritesListEl.innerHTML = favoriteOutfits
     .map(
       (fav) => `
@@ -133,19 +199,16 @@ function saveAndRenderFavorites() {
           <button type="button" class="delete-fav-btn" onclick="deleteFavoriteOutfit('${fav.id}')">Sil</button>
         </div>
         <div class="fav-mini-row">
-          ${
-            // İçerideki .map() o kombinin içindeki 4 minik parçayı yan yana çizer:
-            fav.items
-              .map(
-                (piece) => `
-              <div class="fav-mini-piece">
-                <img src="${piece.image}" alt="${piece.name}" />
-                <span>${piece.name}</span>
-              </div>
-            `
-              )
-              .join("")
-          }
+          ${fav.items
+            .map(
+              (piece) => `
+            <div class="fav-mini-piece">
+              <img src="${piece.image}" alt="${piece.name}" />
+              <span>${piece.name}</span>
+            </div>
+          `
+            )
+            .join("")}
         </div>
       </div>
     `
@@ -159,7 +222,7 @@ function deleteFavoriteOutfit(id) {
 }
 
 // ==========================================
-// 6. HAVA KODUNU TÜRKÇEYE ÇEVİRME
+// 7. HAVA KODUNU TÜRKÇEYE ÇEVİRME
 // ==========================================
 function getWeatherInfo(code) {
   if (code === 0) return { icon: "☀️", text: "Açık ve güneşli" };
@@ -173,9 +236,13 @@ function getWeatherInfo(code) {
 }
 
 // ==========================================
-// 7. GEMINI İLE SENİN DOLABINDAN KOMBİN SEÇME
+// 8. GEMINI İLE SENİN DOLABINDAN KOMBİN SEÇME
 // ==========================================
 async function pickFromWardrobeWithAI(weather, occasion) {
+  if (!GEMINI_API_KEY) {
+    throw new Error("API anahtarı eksik");
+  }
+
   const compactWardrobe = wardrobe.map((item) => ({
     id: item.id,
     name: item.name,
@@ -231,10 +298,10 @@ async function pickFromWardrobeWithAI(weather, occasion) {
 }
 
 // ==========================================
-// 8. GÖRSEL KOMBİN KOLAJINI EKRANA BASMA
+// 9. GÖRSEL KOMBİN KOLAJINI EKRANA BASMA
 // ==========================================
 function renderCollageCards(items) {
-  currentDisplayedOutfit = items; // Kaydet butonuna basılırsa bu listeyi kaydedeceğiz
+  currentDisplayedOutfit = items;
   outfitCollageEl.innerHTML = items
     .map(
       (item) => `
@@ -285,7 +352,9 @@ async function updateOutfitRecommendation() {
       .map((cat) => wardrobe.find((item) => item.category === cat))
       .filter(Boolean);
 
-    aiNoteEl.textContent = `Hissedilen ${latestWeather.feelsLike}°C için dolabındaki bu parçaları bir araya getirdim tatlım!`;
+    aiNoteEl.textContent = GEMINI_API_KEY
+      ? `Hissedilen ${latestWeather.feelsLike}°C için dolabındaki bu parçaları bir araya getirdim tatlım!`
+      : `Hissedilen ${latestWeather.feelsLike}°C için dolabındaki parçaları birleştirdim! Akıllı yapay zeka yorumları için yukarıdaki kutuya API anahtarını girebilirsin.`;
     renderCollageCards(fallbackItems);
   } finally {
     refreshBtn.disabled = false;
@@ -294,7 +363,7 @@ async function updateOutfitRecommendation() {
 }
 
 // ==========================================
-// 9. İNTERNETTEN HAVA DURUMU ÇEKME
+// 10. İNTERNETTEN HAVA DURUMU ÇEKME
 // ==========================================
 async function fetchWeather(city) {
   try {
@@ -343,7 +412,7 @@ async function fetchWeather(city) {
 }
 
 // ==========================================
-// 10. ÖRNEK DOLAP VE TEMİZLEME İŞLEMLERİ
+// 11. ÖRNEK DOLAP VE TEMİZLEME İŞLEMLERİ
 // ==========================================
 function createSampleCardImage(emoji, bgColor) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">
@@ -354,7 +423,6 @@ function createSampleCardImage(emoji, bgColor) {
 }
 
 loadSampleBtn.addEventListener("click", () => {
-  // .some(): Dolapta zaten örnek ürünler varsa tekrar eklemesini engeller:
   const alreadyHasSamples = wardrobe.some((item) => item.id.startsWith("sample_"));
   if (alreadyHasSamples) {
     alert("Örnek dolap parçaları zaten gardırobunda ekli tatlım! ✨");
@@ -379,7 +447,6 @@ loadSampleBtn.addEventListener("click", () => {
 clearWardrobeBtn.addEventListener("click", () => {
   if (wardrobe.length === 0) return;
 
-  // confirm(): Kullanıcıdan onay alır; "Tamam" derse dolabı sıfırlar:
   if (confirm("Gardırobundaki tüm ürünleri silmek istediğine emin misin?")) {
     wardrobe = [];
     saveAndRenderWardrobe();
@@ -388,11 +455,48 @@ clearWardrobeBtn.addEventListener("click", () => {
 });
 
 // ==========================================
-// 11. KULLANICI ETKİLEŞİMLERİ (EVENTS)
+// 12. KULLANICI ETKİLEŞİMLERİ (EVENTS)
 // ==========================================
-itemPhotoInput.addEventListener("change", () => {
-  if (itemPhotoInput.files.length > 0) {
-    fileLabelText.textContent = `✅ ${itemPhotoInput.files[0].name}`;
+toggleApiBtn.addEventListener("click", () => {
+  apiKeyBox.hidden = !apiKeyBox.hidden;
+  if (!apiKeyBox.hidden) {
+    apiKeyInput.focus();
+  }
+});
+
+saveApiBtn.addEventListener("click", () => {
+  const newKey = apiKeyInput.value.trim();
+  if (!newKey) return;
+
+  GEMINI_API_KEY = newKey;
+  localStorage.setItem("geminiApiKey", newKey);
+  apiKeyInput.value = "";
+  apiKeyBox.hidden = true;
+  toggleApiBtn.textContent = "🔑 API Kayıtlı ✅";
+  updateOutfitRecommendation();
+});
+
+itemPhotoInput.addEventListener("change", async () => {
+  const file = itemPhotoInput.files[0];
+  if (!file) return;
+
+  fileLabelText.textContent = "✨ Yapay zeka kıyafetini inceliyor...";
+  itemNameInput.placeholder = "Kıyafet tanınıyor...";
+
+  try {
+    pendingCompressedImage = await compressImage(file);
+    const detected = await analyzeClothingPhoto(pendingCompressedImage);
+
+    if (detected.name) itemNameInput.value = detected.name;
+    if (detected.category && CATEGORY_LABELS[detected.category]) {
+      itemCategorySelect.value = detected.category;
+    }
+    fileLabelText.textContent = "✅ Kıyafet tanındı! İstersen düzenleyip ekle";
+  } catch (error) {
+    console.error("Vision tanıma hatası:", error);
+    fileLabelText.textContent = `✅ ${file.name} (Adını yazıp ekleyebilirsin)`;
+  } finally {
+    itemNameInput.placeholder = "Kıyafet adı (örn: Bej Trençkot)";
   }
 });
 
@@ -404,12 +508,12 @@ addItemForm.addEventListener("submit", async (e) => {
 
   if (!file || !name) return;
 
-  const compressedImage = await compressImage(file);
+  const finalImage = pendingCompressedImage || (await compressImage(file));
   const newItem = {
     id: "item_" + Date.now(),
     name,
     category,
-    image: compressedImage
+    image: finalImage
   };
 
   wardrobe.push(newItem);
@@ -417,7 +521,8 @@ addItemForm.addEventListener("submit", async (e) => {
   updateOutfitRecommendation();
 
   addItemForm.reset();
-  fileLabelText.textContent = "Fotoğraf Seç";
+  pendingCompressedImage = null;
+  fileLabelText.textContent = "Fotoğraf Seç (AI Otomatik Tanır)";
 });
 
 cityForm.addEventListener("submit", (e) => {
@@ -442,11 +547,9 @@ refreshBtn.addEventListener("click", () => {
   updateOutfitRecommendation();
 });
 
-// "💖 Kombini Kaydet" butonuna tıklandığında:
 saveOutfitBtn.addEventListener("click", () => {
   if (!latestWeather || currentDisplayedOutfit.length === 0) return;
 
-  // Yeni favori kombin nesnesi oluştur (unshift ile en başa ekleriz):
   const newFavorite = {
     id: "fav_" + Date.now(),
     city: latestWeather.city,
@@ -459,12 +562,12 @@ saveOutfitBtn.addEventListener("click", () => {
     }))
   };
 
-  favoriteOutfits.unshift(newFavorite); // Dizinin (Array) en başına ekle
+  favoriteOutfits.unshift(newFavorite);
   saveAndRenderFavorites();
 });
 
 // ==========================================
-// 12. BAŞLANGIÇ ÇALIŞTIRMASI
+// 13. BAŞLANGIÇ ÇALIŞTIRMASI
 // ==========================================
 saveAndRenderWardrobe();
 saveAndRenderFavorites();
