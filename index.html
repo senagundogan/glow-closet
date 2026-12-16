@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#ffd6e7" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>GlowCloset ✨</title>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app-container">
+    <!-- 1. HAVA DURUMU VE ÜST BAR -->
+    <section class="weather-card">
+      <div class="top-brand-bar">
+        <span class="brand-title">✨ GlowCloset</span>
+        <button type="button" class="api-toggle-btn" id="toggle-api-btn">🔑 API Ayarı</button>
+      </div>
+
+      <!-- Güvenli API Anahtarı Kutusu -->
+      <div class="api-key-box" id="api-key-box" hidden>
+        <input type="password" id="api-key-input" placeholder="Gemini API anahtarını yapıştır..." />
+        <button type="button" id="save-api-btn">Kaydet</button>
+      </div>
+
+      <form class="city-search" id="city-form">
+        <input type="text" id="city-input" placeholder="Şehir yaz... (örn: İzmir)" required />
+        <button type="submit">🔍</button>
+      </form>
+
+      <div class="location-badge" id="location-name">📍 Yükleniyor...</div>
+      <div class="weather-main">
+        <span class="weather-icon" id="weather-icon">🌤️</span>
+        <h1 class="temperature" id="temp">--°C</h1>
+      </div>
+      <p class="weather-desc" id="weather-desc">Hava durumu bilgisi alınıyor...</p>
+    </section>
+
+    <!-- 2. KİŞİSEL GARDIROBUM KARTI -->
+    <section class="wardrobe-card">
+      <div class="wardrobe-header">
+        <h2>👗 Gardırobum <span id="wardrobe-count">(0)</span></h2>
+        <div class="wardrobe-tools">
+          <button type="button" class="sample-btn" id="load-sample-btn">🪄 Örnek Dolap</button>
+          <button type="button" class="clear-btn" id="clear-wardrobe-btn">🗑️ Temizle</button>
+        </div>
+      </div>
+
+      <form class="add-item-form" id="add-item-form">
+        <label class="file-label" for="item-photo">
+          📷 <span id="file-label-text">Fotoğraf Seç (AI Otomatik Tanır)</span>
+        </label>
+        <input type="file" id="item-photo" accept="image/*" required hidden />
+
+        <input type="text" id="item-name" placeholder="Kıyafet adı (örn: Bej Trençkot)" required />
+
+        <div class="form-row">
+          <select id="item-category">
+            <option value="ust">👚 Üst Giyim</option>
+            <option value="disGiyim">🧥 Dış Giyim</option>
+            <option value="alt">👖 Alt Giyim</option>
+            <option value="ayakkabi">👟 Ayakkabı</option>
+          </select>
+          <button type="submit" class="add-btn">+ Dolaba Ekle</button>
+        </div>
+      </form>
+
+      <div class="wardrobe-grid" id="wardrobe-grid"></div>
+    </section>
+
+    <!-- 3. PLAN SEÇİMİ -->
+    <section class="occasion-section">
+      <p class="section-label">Bugün planın ne tatlım?</p>
+      <div class="occasion-buttons">
+        <button type="button" class="pill-btn active" data-occasion="Okul / İş">📚 Okul / İş</button>
+        <button type="button" class="pill-btn" data-occasion="Kahve / Gezme">☕ Kahve / Gezme</button>
+        <button type="button" class="pill-btn" data-occasion="Rahat / Günlük">🧸 Rahat / Günlük</button>
+      </div>
+    </section>
+
+    <!-- 4. DOLABIMDAN GÖRSEL KOMBİN ÖNERİSİ -->
+    <section class="outfit-card">
+      <div class="card-header">
+        <span class="sparkle">✨</span>
+        <h2>Dolabımdan Günün Kombini</h2>
+      </div>
+      <p class="friendly-note" id="ai-note">
+        Gardırobuna birkaç parça ekle, hava durumuna göre senin kıyafetlerinden görsel kombin hazırlayayım!
+      </p>
+
+      <div class="outfit-collage" id="outfit-collage"></div>
+
+      <div class="outfit-actions" id="outfit-actions" hidden>
+        <button type="button" class="refresh-btn" id="refresh-outfit">🔄 Başka Kombin</button>
+        <button type="button" class="save-btn" id="save-outfit-btn">💖 Kombini Kaydet</button>
+      </div>
+    </section>
+
+    <!-- 5. FAVORİ KOMBİNLERİM KARTI -->
+    <section class="favorites-card" id="favorites-section" hidden>
+      <div class="card-header">
+        <span class="sparkle">💖</span>
+        <h2>Favori Kombinlerim</h2>
+      </div>
+      <div class="favorites-list" id="favorites-list"></div>
+    </section>
+
+    <footer class="attribution">GlowCloset • Weather data by Open-Meteo.com</footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
